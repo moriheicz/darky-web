@@ -37,6 +37,12 @@
 
 
 
+<dialog id="photoDlg" class="photo-dlg" aria-label="Fotka dárku">
+  <form method="dialog"><button class="photo-close" aria-label="Zavřít">×</button></form>
+  <img id="photoImg" alt="">
+  <p id="photoTitle"></p>
+</dialog>
+
 <dialog id="joinDlg">
   <form id="joinForm">
     <h2>Přidat se ke sbírce</h2>
@@ -140,7 +146,7 @@
     const link = /^https?:\/\//.test(g.link) ? `<a class="btn ghost small" href="${esc(g.link)}" target="_blank" rel="noopener noreferrer">Otevřít v obchodě</a>` : '';
     const code = g.discountCode ? `<div class="code">Slevový kód <b>${esc(g.discountCode)}</b><button class="btn ghost small" data-copy="${esc(g.discountCode)}">Kopírovat</button></div>` : '';
     return `<article class="card${taken ? ' taken' : ''}">
-      <div class="pic">${g.image ? `<img src="${esc(g.image)}" alt="" loading="lazy">` : GIFT_SVG}</div>
+      <div class="pic">${g.image ? `<button class="zoom" data-zoom="${esc(g.image)}" data-title="${esc(g.title)}" aria-label="Zobrazit celou fotku: ${esc(g.title)}"><img src="${esc(g.image)}" alt="" loading="lazy"><span class="zoom-hint">Celá fotka</span></button>` : GIFT_SVG}</div>
       ${g.price != null ? `<span class="tag">${kc(g.price)}</span>` : ''}
       <div class="body"><h3>${esc(g.title)}</h3>${g.description ? `<p class="desc">${esc(g.description)}</p>` : ''}
       ${code}${state}<div class="actions">${buttons}${link}</div></div></article>`;
@@ -176,6 +182,11 @@
     render();
   });
   $('#main').addEventListener('click', async (ev) => {
+    const z = ev.target.closest('[data-zoom]');
+    if (z) {
+      $('#photoImg').src = z.dataset.zoom; $('#photoImg').alt = z.dataset.title; $('#photoTitle').textContent = z.dataset.title;
+      $('#photoDlg').showModal(); return;
+    }
     const c = ev.target.closest('[data-copy]');
     if (c) { try { await navigator.clipboard.writeText(c.dataset.copy); toast('Kód zkopírován.'); } catch { toast('Kód: ' + c.dataset.copy); } return; }
     const b = ev.target.closest('[data-a]'); if (!b) return;
@@ -199,6 +210,8 @@
     b.disabled = true;
     act(a, id, a === 'remove' ? { claimId: Number(b.dataset.claim) } : {});
   });
+  // Klepnutí kamkoli mimo fotku (na tmavé pozadí) okno zavře.
+  $('#photoDlg').addEventListener('click', (ev) => { if (ev.target === $('#photoDlg')) $('#photoDlg').close(); });
   $('#joinCancel').addEventListener('click', () => $('#joinDlg').close());
   $('#joinForm').addEventListener('submit', async (ev) => {
     ev.preventDefault();
