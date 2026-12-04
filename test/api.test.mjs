@@ -44,7 +44,10 @@ r=await call('p','POST','/api/login',{password:'heslo3'}); ok(r.s===200,'friend 
 r=await call('p','GET','/api/lists',undefined,{headers:{'x-token':T2}}); 
 ok(JSON.stringify(r.d.lists.map(l=>l.gifts.map(g=>[g.title,g.status])))==JSON.stringify([[['Pro všechny',{reserved:true,mine:false}]]]),'friend sees only all, reserved: '+JSON.stringify(r.d));
 r=await call('p','POST',`/api/gifts/${gAll}/reserve`,{token:T2}); ok(r.s===409,'double reserve blocked');
-r=await call('p','POST',`/api/gifts/${gAll}/unreserve`,{token:T2}); ok(r.s===404,'other cannot cancel');
+r=await call('p','POST',`/api/gifts/${gAll}/unreserve`,{token:T2}); ok(r.s===200,'anyone who sees gift can cancel');
+r=await call('p','POST',`/api/gifts/${gAll}/unreserve`,{token:T2}); ok(r.s===404,'cancel of free gift -> 404');
+r=await call('f','POST',`/api/gifts/${gAll}/reserve`,{token:T1}); ok(r.s===200,'family re-reserves');
+r=await call('p','POST',`/api/gifts/${gWife}/unreserve`,{token:T2}); ok(r.s===404,'cannot cancel invisible gift');
 r=await call('w','POST','/api/login',{password:'heslo1'}); ok(r.s===200,'wife login');
 r=await call('w','GET','/api/lists',undefined,{headers:{'x-token':T3}});
 const wt=r.d.lists.flatMap(l=>l.gifts.map(g=>g.title)); ok(wt.includes('Jen pro manželku')&&!wt.includes('Janin dárek'),'wife sees wife-only, not own list: '+wt);
@@ -55,6 +58,10 @@ r=await call('w','POST',`/api/gifts/${gGrp}/join`,{token:T3,name:'Jana',contact:
 r=await call('w','POST',`/api/gifts/${gGrp}/join`,{token:T3,name:'Jana',contact:'x',amount:1}); ok(r.s===409,'no double join');
 r=await call('w','GET','/api/lists',undefined,{headers:{'x-token':T3}});
 const grp=r.d.lists[0].gifts.find(g=>g.id===gGrp); ok(grp.status.full&&grp.status.organizer.name==='Babička'&&grp.status.members.length===2,'group status '+JSON.stringify(grp.status));
+r=await call('f','GET','/api/lists',undefined,{headers:{'x-token':'someothertoken123456789'}});
+const g2=r.d.lists.flatMap(l=>l.gifts).find(g=>g.id===gGrp); ok(g2.status.members.length===2&&!g2.status.organizer&&!JSON.stringify(g2).includes('777'),'non-member sees names, not contact');
+r=await call('f','POST',`/api/gifts/${gGrp}/remove`,{token:'someothertoken123456789',claimId:g2.status.members[1].id}); ok(r.s===200,'remove contribution from other device');
+r=await call('f','POST',`/api/gifts/${gGrp}/remove`,{token:'someothertoken123456789',claimId:g2.status.members[1].id}); ok(r.s===404,'remove twice -> 404');
 r=await call('p','POST',`/api/gifts/${gGrp}/join`,{token:T2,name:'a',contact:'b'}); ok(r.s===404,'friend cannot see group gift');
 // admin delete warnings
 r=await call('a','GET','/api/admin/data'); ok(!JSON.stringify(r.d).includes('claims')&&!JSON.stringify(r.d).includes('Babička'),'admin data hides reservations');

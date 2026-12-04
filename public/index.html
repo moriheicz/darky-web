@@ -40,7 +40,7 @@
     <p class="hint" id="joinInfo"></p>
     <label for="jName">Vaše jméno</label><input id="jName" required maxlength="80" autocomplete="name">
     <label for="jContact">Telefon nebo e-mail</label><input id="jContact" required maxlength="120">
-    <p class="hint">Jméno a kontakt uvidí jen ostatní, kdo se do sbírky zapojí. Obdarovaný je neuvidí.</p>
+    <p class="hint">Jméno a částku uvidí ostatní hosté u tohoto dárku, kontakt jen ti, kdo se do sbírky zapojí. Obdarovaný nevidí nic.</p>
     <label for="jAmount">Kolik přispějete (Kč)</label><input id="jAmount" inputmode="numeric" placeholder="nepovinné">
     <p class="err" id="joinErr" role="alert"></p>
     <div class="dlg-actions"><button type="button" class="btn ghost" id="joinCancel">Zpět</button><button class="btn" type="submit">Přidat se</button></div>
@@ -85,7 +85,7 @@
     if (!list) { $('#main').innerHTML = '<p class="empty">Zatím tu pro vás nejsou žádné dárky.</p>'; return; }
     $('#main').innerHTML = `<h2 style="font-size:32px;margin:0 0 18px">Přání: ${esc(list.person.name)}</h2>
       <div class="grid">${list.gifts.map(card).join('')}</div>
-      <p class="hint" style="margin-top:28px">Rezervaci zrušíte jen ve stejném prohlížeči, ve kterém jste ji udělali.</p>`;
+`;
   }
 
   function card(g) {
@@ -94,20 +94,18 @@
     let state = '', buttons = '';
     if (!g.isGroup) {
       if (s.mine) { state = '<div class="status ok">Rezervováno vámi</div>'; buttons = `<button class="btn ghost small" data-a="unreserve" data-id="${g.id}">Zrušit rezervaci</button>`; }
-      else if (s.reserved) state = '<div class="status">Rezervováno</div>';
+      else if (s.reserved) { state = '<div class="status">Rezervováno</div>'; buttons = `<button class="btn ghost small" data-a="unreserve" data-other="1" data-id="${g.id}">Zrušit rezervaci</button>`; }
       else buttons = `<button class="btn small" data-a="reserve" data-id="${g.id}">Rezervovat</button>`;
     } else {
       const pct = g.price ? Math.min(100, Math.round((s.total / g.price) * 100)) : 0;
       state = `<div class="status">Složíme se${s.count ? ' · ' + s.count + (s.count === 1 ? ' člověk' : s.count < 5 ? ' lidé' : ' lidí') : ''}</div>`;
       if (g.price) state += `<div class="bar" title="${pct} %"><i style="width:${pct}%"></i></div><div class="hint">Vybráno ${kc(s.total)} z ${kc(g.price)}</div>`;
       else if (s.total) state += `<div class="hint">Přislíbeno ${kc(s.total)}</div>`;
-      if (s.mine) {
-        const org = s.organizer;
-        state += `<ul class="members">${s.members.map((m) => `<li><span>${esc(m.name)}${m.mine ? ' (vy)' : ''}</span><span>${m.amount != null ? kc(m.amount) : ''}</span></li>`).join('')}</ul>`;
-        if (org) state += `<div class="hint">Dárek koordinuje <b>${esc(org.name)}</b>, kontakt: ${esc(org.contact)}</div>`;
-        buttons = `<button class="btn ghost small" data-a="leave" data-id="${g.id}">Odstoupit ze sbírky</button>`;
-      } else if (s.full) state += '<div class="status ok">Vybráno, děkujeme</div>';
-      else buttons = `<button class="btn small" data-a="join" data-id="${g.id}">${s.count ? 'Přidat se' : 'Založit sbírku'}</button>`;
+      if (s.members.length) state += `<ul class="members">${s.members.map((m) => `<li><span>${esc(m.name)}${m.mine ? ' (vy)' : ''}</span>
+        <span>${m.amount != null ? kc(m.amount) : ''} <button class="linkbtn" data-a="remove" data-id="${g.id}" data-claim="${Number(m.id)}" data-name="${esc(m.name)}" data-mine="${m.mine ? 1 : ''}">${m.mine ? 'odstoupit' : 'odebrat'}</button></span></li>`).join('')}</ul>`;
+      if (s.organizer) state += `<div class="hint">Dárek koordinuje <b>${esc(s.organizer.name)}</b>, kontakt: ${esc(s.organizer.contact)}</div>`;
+      if (s.full && !s.mine) state += '<div class="status ok">Vybráno, děkujeme</div>';
+      else if (!s.mine) buttons = `<button class="btn small" data-a="join" data-id="${g.id}">${s.count ? 'Přidat se' : 'Založit sbírku'}</button>`;
     }
     const link = /^https?:\/\//.test(g.link) ? `<a class="btn ghost small" href="${esc(g.link)}" target="_blank" rel="noopener noreferrer">Otevřít v obchodě</a>` : '';
     const code = g.discountCode ? `<div class="code">Slevový kód <b>${esc(g.discountCode)}</b><button class="btn ghost small" data-copy="${esc(g.discountCode)}">Kopírovat</button></div>` : '';
@@ -121,7 +119,7 @@
   async function act(action, id, extra = {}) {
     try {
       await api(`/gifts/${id}/${action}`, { method: 'POST', json: { token: myToken, ...extra } });
-      toast({ reserve: 'Zarezervováno. Děkujeme!', unreserve: 'Rezervace zrušena.', join: 'Jste ve sbírce.', leave: 'Odstoupili jste ze sbírky.' }[action]);
+      toast({ reserve: 'Zarezervováno. Děkujeme!', unreserve: 'Rezervace zrušena.', join: 'Jste ve sbírce.', remove: 'Příspěvek odebrán.' }[action]);
     } catch (e) {
       if (e.status === 401) return showLogin();
       toast(e.message);
@@ -157,10 +155,14 @@
       $('#joinDlg').showModal();
       return;
     }
-    if (a === 'unreserve' && !(await ask('Zrušit rezervaci?', 'Dárek bude znovu volný pro ostatní.', 'Zrušit rezervaci'))) return;
-    if (a === 'leave' && !(await ask('Odstoupit ze sbírky?', 'Váš příspěvek se ze sbírky odebere.', 'Odstoupit'))) return;
+    if (a === 'unreserve' && !(await ask('Zrušit rezervaci?', b.dataset.other
+      ? 'Rezervaci jste udělali vy na jiném zařízení, nebo někdo jiný. Rušte ji jen tehdy, když je vaše nebo když se s tím dotyčným domluvíte. Dárek bude znovu volný.'
+      : 'Dárek bude znovu volný pro ostatní.', 'Zrušit rezervaci'))) return;
+    if (a === 'remove' && !(await ask(b.dataset.mine ? 'Odstoupit ze sbírky?' : `Odebrat příspěvek: ${b.dataset.name}?`, b.dataset.mine
+      ? 'Váš příspěvek se ze sbírky odebere.'
+      : 'Odebírejte jen svůj příspěvek z jiného zařízení, nebo po domluvě s dotyčným.', b.dataset.mine ? 'Odstoupit' : 'Odebrat'))) return;
     b.disabled = true;
-    act(a, id);
+    act(a, id, a === 'remove' ? { claimId: Number(b.dataset.claim) } : {});
   });
   $('#joinCancel').addEventListener('click', () => $('#joinDlg').close());
   $('#joinForm').addEventListener('submit', async (ev) => {

@@ -3,8 +3,8 @@
 Jednoduchý web se seznamem dárků pro rodinu a přátele. Běží zdarma na Cloudflare (Workers + databáze D1).
 
 - **Hosté** zadají heslo a uvidí jen dárky, které jsou pro jejich roli. Hesla a viditelnost hlídá server, takže rodina dárky „jen pro manželku“ do prohlížeče vůbec nedostane.
-- **Rezervace:** host dárek zarezervuje a ostatní uvidí jen „Rezervováno“. Zrušit ho může jen on, ve stejném prohlížeči.
-- **Složíme se:** u dražších dárků se může přidat víc lidí. Kdo se zapojí, vidí ostatní účastníky a kontakt na toho, kdo sbírku založil.
+- **Rezervace:** host dárek zarezervuje a ostatní uvidí jen „Rezervováno“. Rezervaci jde zrušit odkudkoli po přihlášení heslem (např. z mobilu i počítače).
+- **Složíme se:** u dražších dárků se může přidat víc lidí. U sbírky jsou vidět jména a částky účastníků a kdokoli přihlášený může příspěvek odebrat. Kontakt na zakladatele vidí jen ti, kdo se zapojili.
 - **Překvapení:** správa rezervace neukazuje. Upozorní vás jen tehdy, když chcete smazat (nebo změnit typ) dárku, který už někdo rezervoval.
 - **Víc seznamů:** každá osoba (vy, manželka, děti) má svůj seznam. Heslo, které patří některé osobě, jí její vlastní seznam nezobrazí.
 - U dárku můžete vyplnit popis, odkaz do obchodu, slevový kód, cenu a nahrát vlastní fotku. Fotku prohlížeč před nahráním zmenší.

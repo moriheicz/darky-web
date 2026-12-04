@@ -216,7 +216,7 @@ async function api(req, env, url) {
   const s = await readSession(req, env, GUEST_COOKIE);
   if (!s) throw new HttpError(401, 'Přihlaste se heslem.');
   if (p === '/lists' && m === 'GET') return json(await guestLists(env, s, req.headers.get('x-token') || ''));
-  if ((mt = p.match(/^\/gifts\/(\d+)\/(reserve|unreserve|join|leave)$/)) && m === 'POST')
+  if ((mt = p.match(/^\/gifts\/(\d+)\/(reserve|unreserve|join|remove)$/)) && m === 'POST')
     return claimAction(req, env, s, Number(mt[1]), mt[2]);
   throw new HttpError(404, 'Nenalezeno.');
 }
@@ -256,11 +256,10 @@ async function guestLists(env, s, myToken) {
     else {
       const total = cs.reduce((a, c) => a + (c.amount || 0), 0);
       item.status = { count: cs.length, total, mine, full: g.price != null && total >= g.price };
-      // Jména a kontakty vidí jen ti, kdo se už do sbírky zapojili.
-      if (mine) {
-        item.status.organizer = cs[0] ? { name: cs[0].name, contact: cs[0].contact } : null;
-        item.status.members = cs.map((c) => ({ name: c.name, amount: c.amount, mine: c.token === myToken }));
-      }
+      // Účastníky (jméno, částku) vidí každý, kdo dárek vidí, aby šel příspěvek upravit odkudkoli.
+      // Kontakt na zakladatele vidí jen ti, kdo se do sbírky zapojili.
+      item.status.members = cs.map((c) => ({ id: c.id, name: c.name, amount: c.amount, mine: !!myToken && c.token === myToken }));
+      if (mine) item.status.organizer = cs[0] ? { name: cs[0].name, contact: cs[0].contact } : null;
     }
     list.gifts.push(item);
   }
@@ -278,9 +277,15 @@ async function claimAction(req, env, s, giftId, action) {
     // Jediný příkaz = atomické: když dva klepnou naráz, projde jen první.
     const r = await env.DB.prepare('INSERT INTO claims (gift_id, token) SELECT ?1, ?2 WHERE NOT EXISTS (SELECT 1 FROM claims WHERE gift_id = ?1)').bind(g.id, t).run();
     if (!r.meta.changes) throw new HttpError(409, 'Dárek už mezitím někdo zarezervoval.');
-  } else if (action === 'unreserve' || action === 'leave') {
-    const r = await env.DB.prepare('DELETE FROM claims WHERE gift_id = ? AND token = ?').bind(g.id, t).run();
-    if (!r.meta.changes) throw new HttpError(404, 'Rezervaci z tohoto prohlížeče jsem nenašel.');
+  } else if (action === 'unreserve') {
+    // Rezervaci může zrušit kdokoli, kdo je přihlášený a dárek vidí (třeba ten, kdo ji udělal, na jiném zařízení).
+    const r = await env.DB.prepare('DELETE FROM claims WHERE gift_id = ?').bind(g.id).run();
+    if (!r.meta.changes) throw new HttpError(404, 'Dárek už rezervovaný není.');
+  } else if (action === 'remove') {
+    // Odebrání jednoho příspěvku ze sbírky, opět odkudkoli po přihlášení.
+    const claimId = Number(b.claimId);
+    const r = Number.isInteger(claimId) && (await env.DB.prepare('DELETE FROM claims WHERE gift_id = ? AND id = ?').bind(g.id, claimId).run());
+    if (!r || !r.meta.changes) throw new HttpError(404, 'Příspěvek už ve sbírce není.');
   } else if (action === 'join') {
     if (!g.is_group) throw new HttpError(400, 'Tento dárek se jen rezervuje.');
     const name = str(b.name, 80, 'Jméno');

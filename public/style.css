@@ -71,6 +71,8 @@ main{max-width:1240px;margin:0 auto;padding:24px max(5vw,16px) 60px}
 .bar i{display:block;height:100%;background:var(--gold);border-radius:inherit}
 .members{font-size:14px;margin:0;padding:10px 12px;border-radius:10px;background:var(--bg);list-style:none}
 .members li{display:flex;justify-content:space-between;gap:8px}
+.linkbtn{min-height:32px;border:0;background:none;padding:4px 2px;margin-left:6px;color:var(--muted);text-decoration:underline;cursor:pointer;font-size:13px}
+.linkbtn:hover{color:var(--warn)}
 .empty{padding:48px 20px;text-align:center;color:var(--muted);background:var(--paper);border:1.5px dashed var(--line);border-radius:18px}
 
 /* dialog */
