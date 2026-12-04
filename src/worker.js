@@ -292,7 +292,6 @@ async function claimAction(req, env, s, giftId, action) {
     const contact = str(b.contact, 120, 'Kontakt');
     const amount = intOrNull(b.amount, 'Částka');
     if (!name) throw new HttpError(400, 'Napište prosím své jméno, ať o sobě ostatní ve sbírce vědí.');
-    if (!contact) throw new HttpError(400, 'Napište prosím telefon nebo e-mail, ať se můžete domluvit.');
     const r = await env.DB.prepare(
       `INSERT INTO claims (gift_id, token, name, contact, amount)
        SELECT ?1, ?2, ?3, ?4, ?5 WHERE NOT EXISTS (SELECT 1 FROM claims WHERE gift_id = ?1 AND token = ?2)`).bind(g.id, t, name, contact, amount).run();

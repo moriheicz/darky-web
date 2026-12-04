@@ -39,7 +39,7 @@
     <h2>Přidat se ke sbírce</h2>
     <p class="hint" id="joinInfo"></p>
     <label for="jName">Vaše jméno</label><input id="jName" required maxlength="80" autocomplete="name">
-    <label for="jContact">Telefon nebo e-mail</label><input id="jContact" required maxlength="120">
+    <label for="jContact">Telefon nebo e-mail</label><input id="jContact" maxlength="120" placeholder="nepovinné">
     <p class="hint">Jméno a částku uvidí ostatní hosté u tohoto dárku, kontakt jen ti, kdo se do sbírky zapojí. Obdarovaný nevidí nic.</p>
     <label for="jAmount">Kolik přispějete (Kč)</label><input id="jAmount" inputmode="numeric" placeholder="nepovinné">
     <p class="err" id="joinErr" role="alert"></p>
@@ -103,7 +103,7 @@
       else if (s.total) state += `<div class="hint">Přislíbeno ${kc(s.total)}</div>`;
       if (s.members.length) state += `<ul class="members">${s.members.map((m) => `<li><span>${esc(m.name)}${m.mine ? ' (vy)' : ''}</span>
         <span>${m.amount != null ? kc(m.amount) : ''} <button class="linkbtn" data-a="remove" data-id="${g.id}" data-claim="${Number(m.id)}" data-name="${esc(m.name)}" data-mine="${m.mine ? 1 : ''}">${m.mine ? 'odstoupit' : 'odebrat'}</button></span></li>`).join('')}</ul>`;
-      if (s.organizer) state += `<div class="hint">Dárek koordinuje <b>${esc(s.organizer.name)}</b>, kontakt: ${esc(s.organizer.contact)}</div>`;
+      if (s.organizer) state += `<div class="hint">Dárek koordinuje <b>${esc(s.organizer.name)}</b>${s.organizer.contact ? ', kontakt: ' + esc(s.organizer.contact) : ''}</div>`;
       if (s.full && !s.mine) state += '<div class="status ok">Vybráno, děkujeme</div>';
       else if (!s.mine) buttons = `<button class="btn small" data-a="join" data-id="${g.id}">${s.count ? 'Přidat se' : 'Založit sbírku'}</button>`;
     }
@@ -148,7 +148,7 @@
     if (a === 'join') {
       joinGift = id;
       const g = lists.flatMap((l) => l.gifts).find((x) => x.id === id);
-      $('#joinInfo').textContent = g.status.count ? `Na „${g.title}“ se už skládá ${g.status.count}. Po přidání uvidíte, kdo nákup koordinuje.` : `Zakládáte sbírku na „${g.title}“. Budete ji koordinovat a ostatní uvidí váš kontakt.`;
+      $('#joinInfo').textContent = g.status.count ? `Na „${g.title}“ se už skládá ${g.status.count}. Po přidání uvidíte, kdo nákup koordinuje.` : `Zakládáte sbírku na „${g.title}“. Budete ji koordinovat a ostatní účastníci uvidí váš kontakt, pokud ho vyplníte.`;
       $('#joinErr').textContent = '';
       try { $('#jName').value = localStorage.getItem('darky-name') || ''; $('#jContact').value = localStorage.getItem('darky-contact') || ''; } catch {}
       $('#jAmount').value = '';
