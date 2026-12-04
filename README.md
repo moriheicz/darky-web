@@ -2,19 +2,19 @@
 
 Jednoduchý web se seznamem dárků pro rodinu a přátele. Běží zdarma na Cloudflare (Workers + databáze D1).
 
-- **Hosté** zadají heslo a uvidí jen dárky, které jsou pro jejich roli. Hesla a viditelnost hlídá server, takže rodina dárky „jen pro manželku“ do prohlížeče vůbec nedostane.
+- **Hosté** otevřou odkaz profilu, zadají heslo a uvidí jen dárky, které jsou pro jejich roli. Hesla a viditelnost hlídá server, takže rodina dárky „jen pro manželku“ do prohlížeče vůbec nedostane.
 - **Rezervace:** host dárek zarezervuje a ostatní uvidí jen „Rezervováno“. Rezervaci jde zrušit odkudkoli po přihlášení heslem (např. z mobilu i počítače).
 - **Složíme se:** u dražších dárků se může přidat víc lidí. U sbírky jsou vidět jména a částky účastníků a kdokoli přihlášený může příspěvek odebrat. Kontakt na zakladatele vidí jen ti, kdo se zapojili.
 - **Překvapení:** správa rezervace neukazuje. Upozorní vás jen tehdy, když chcete smazat (nebo změnit typ) dárku, který už někdo rezervoval.
 - **Profily:** hlavní správce zakládá profily (vy, manželka, děti). Každý profil se přihlásí jménem a heslem, při prvním přihlášení si heslo změní a spravuje si vlastní dárky, role a hesla pro hosty. Ostatní profily do jeho seznamu nevidí.
-- **Víc hesel najednou:** host, který dostal heslo od víc lidí (např. od manžela i manželky), zadá další heslo přes „Zadat další heslo“ a uvidí všechny seznamy.
+- **Odkaz pro každý profil:** každý profil má vlastní náhodný odkaz (`…/p/xY3…`). Heslo pro hosty platí jen s odkazem svého profilu, takže hesla jiných profilů nejde zjistit ani použít. Host, který dostal odkazy od víc lidí, se přihlásí na každém a pak vidí všechny seznamy najednou.
 - U dárku můžete vyplnit popis, odkaz do obchodu, slevový kód, cenu a nahrát vlastní fotku. Fotku prohlížeč před nahráním zmenší.
 
 ## Adresy
 
 | Stránka | Adresa |
 |---|---|
-| Pro hosty | `https://darky.<váš-subdoménový-název>.workers.dev/` |
+| Pro hosty | odkaz profilu, např. `https://darky.<váš-subdoménový-název>.workers.dev/p/xY3abc…` (najdete ho ve správě) |
 | Správa | `https://darky.<váš-subdoménový-název>.workers.dev/admin` |
 
 ## Nasazení na Cloudflare (jednou, asi 10 minut)
@@ -44,11 +44,11 @@ Tabulky v databázi si web vytvoří sám při první návštěvě. Každá dal�
      | Přátelé | (vymyslete) | Přátelé |
 
    - na záložce **Dárky** přidá dárky a u každého zaškrtne, **kdo ho uvidí**.
-3. Pošlete rodině a přátelům adresu webu a jejich heslo. Hesla pro hosty musí být na celém webu jedinečná, protože se host přihlašuje jen heslem.
+3. Pošlete rodině a přátelům **odkaz pro hosty** (najdete ho na záložce „Role a hesla pro hosty“) a jejich heslo. Když odkaz někomu uteče, vytvořte nový: starý přestane platit.
 
 Když heslo změníte, všichni, kdo ho používali, se odhlásí a musí zadat nové.
 
-**Převod z dřívější verze:** dosavadní osoby se samy změnily na profily (přihlašovací jméno = jméno malými písmeny). Dosavadní role a hesla pro hosty dostal první profil, ostatní profily mají kopie rolí. Profil, který neměl heslo pro správu, nemá heslo vůbec: hlavní správce mu ho nastaví.
+**Převod z dřívější verze:** dosavadní osoby se samy změnily na profily (přihlašovací jméno = jméno malými písmeny). Dosavadní role a hesla pro hosty dostal první profil, ostatní profily mají kopie rolí. Profil, který neměl heslo pro správu, nemá heslo vůbec: hlavní správce mu ho nastaví. Každý profil dostal náhodný odkaz pro hosty, ten je potřeba hostům poslat (stará adresa bez odkazu už k přihlášení nestačí).
 
 ## Bezpečnost
 

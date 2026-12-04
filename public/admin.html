@@ -175,8 +175,13 @@
       <div><label>Pro koho</label><input name="label" value="${esc(a.label || '')}" required maxlength="60" placeholder="např. Rodina"></div>
       <div><label>Heslo</label><input name="password" value="${esc(a.password || '')}" required minlength="6"></div>
       <div><label>Role</label><select name="roleId" required>${opt(D.roles, a.roleId, a.id ? '' : 'Vyberte…')}</select></div>${ops('access', a.id)}</form>`;
+    const link = location.origin + '/p/' + D.slug;
     $('#main').innerHTML = `
-      <section class="set"><h2>Hesla pro hosty</h2><p class="hint">Hosté se přihlásí jen heslem a uvidí dárky, u kterých je zaškrtnutá jejich role. Heslo musí být jedinečné (nesmí ho mít nikdo jiný na webu). Po změně hesla se hosté, kteří ho používali, musí přihlásit novým.</p>
+      <section class="set"><h2>Odkaz pro hosty</h2><p class="hint">Hostům pošlete tento odkaz a jejich heslo. Heslo platí jen s vaším odkazem, takže hesla jiných profilů s ním nic nezmůžou.</p>
+        <div class="code" style="margin:10px 0"><b style="overflow-wrap:anywhere">${esc(link)}</b></div>
+        <div class="actions"><button type="button" class="btn small" data-copylink="${esc(link)}">Kopírovat odkaz</button>
+        <button type="button" class="btn ghost small" data-newlink="1">Vytvořit nový odkaz</button></div></section>
+      <section class="set"><h2>Hesla pro hosty</h2><p class="hint">Hosté otevřou váš odkaz, zadají heslo a uvidí dárky, u kterých je zaškrtnutá jejich role. Po změně hesla se hosté, kteří ho používali, musí přihlásit novým.</p>
         ${D.access.map(acc).join('')}${acc({})}</section>
       <section class="set"><h2>Role</h2><p class="hint">Role nastavujete u každého dárku v políčku „Kdo dárek uvidí“. Role jsou jen vaše, ostatní profily mají vlastní.</p>
         ${D.roles.map(role).join('')}${role({})}</section>`;
@@ -270,6 +275,15 @@
       const label = { roles: 'roli', access: 'heslo' }[t.dataset.rm];
       if (!(await ask(`Smazat ${label}?`, 'Tento krok nejde vrátit.', 'Smazat', true))) return;
       try { await api(`/admin/${t.dataset.rm}/${t.dataset.id}`, { method: 'DELETE' }); toast('Smazáno.'); load(); } catch (e) { fail(e); }
+    }
+    if (t.dataset.copylink) {
+      try { await navigator.clipboard.writeText(t.dataset.copylink); toast('Odkaz zkopírován.'); } catch { toast(t.dataset.copylink); }
+      return;
+    }
+    if (t.dataset.newlink) {
+      if (!(await ask('Vytvořit nový odkaz?', 'Starý odkaz přestane fungovat a nový budete muset hostům poslat znovu. Kdo už je přihlášený, zůstane přihlášený.', 'Vytvořit nový', true))) return;
+      try { await api('/admin/link', { method: 'POST', json: {} }); toast('Nový odkaz je připravený.'); load(); } catch (e) { fail(e); }
+      return;
     }
     if (t.dataset.rmp) {
       if (!(await ask(`Smazat profil ${t.dataset.name}?`, `Smaže se i jeho ${t.dataset.gifts} dárků, role, hesla pro hosty a rezervace. Nejde to vrátit.`, 'Smazat profil', true))) return;

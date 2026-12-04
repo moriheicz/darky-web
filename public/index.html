@@ -13,13 +13,14 @@
 <section class="login" id="login" hidden>
   <div class="login-card">
     <div id="loginPic"></div>
-    <h1>Seznam přání</h1>
-    <p>Zadejte heslo, které jste dostali, a uvidíte dárky, které jsou pro vás.</p>
+    <h1 id="loginTitle">Seznam přání</h1>
+    <p id="loginText">Zadejte heslo, které jste dostali, a uvidíte dárky, které jsou pro vás.</p>
     <form id="loginForm">
       <input id="pw" type="password" autocomplete="current-password" placeholder="Heslo" aria-label="Heslo" required>
       <button class="btn" type="submit">Vstoupit</button>
       <p class="err" id="loginErr" role="alert"></p>
     </form>
+    <a class="btn ghost small" id="backToLists" href="/" hidden>Zpět na moje seznamy</a>
   </div>
 </section>
 
@@ -27,22 +28,14 @@
   <header class="top">
     <div class="top-row">
       <div><h1>Seznam přání</h1><div class="sub" id="roleLine"></div></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost small" id="addPw">Zadat další heslo</button><button class="btn ghost small" id="logout">Odhlásit</button></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ghost small" id="logout">Odhlásit</button></div>
     </div>
     <nav class="tabs" id="tabs" role="tablist" aria-label="Čí seznam"></nav>
   </header>
   <main id="main"><p class="empty">Načítám…</p></main>
 </div>
 
-<dialog id="pwDlg">
-  <form id="pwForm">
-    <h2>Zadat další heslo</h2>
-    <p class="hint">Máte heslo i k seznamu někoho dalšího? Zadejte ho a uvidíte oba seznamy najednou.</p>
-    <label for="pw2">Heslo</label><input id="pw2" type="password" required autocomplete="off">
-    <p class="err" id="pwErr" role="alert"></p>
-    <div class="dlg-actions"><button type="button" class="btn ghost" id="pwCancel">Zpět</button><button class="btn" type="submit">Přidat</button></div>
-  </form>
-</dialog>
+
 
 <dialog id="joinDlg">
   <form id="joinForm">
@@ -72,17 +65,44 @@
 
   $('#loginPic').innerHTML = GIFT_SVG;
 
-  function showLogin() { $('#app').hidden = true; $('#login').hidden = false; $('#pw').focus(); }
+  // Odkaz profilu: /p/<náhodný řetězec>. Heslo vždy platí jen pro profil z odkazu.
+  const slug = (location.pathname.match(/^\/p\/([A-Za-z0-9_-]{8,64})\/?$/) || [])[1] || '';
+  let here = null; // profil z odkazu
+  const skipped = () => { try { return !!sessionStorage.getItem('darky-skip-' + slug); } catch { return false; } };
+
+  async function showLogin(hasLists) {
+    $('#app').hidden = true; $('#login').hidden = false; $('#loginErr').textContent = '';
+    $('#backToLists').hidden = !hasLists;
+    if (!slug) {
+      $('#loginTitle').textContent = 'Seznam přání';
+      $('#loginText').textContent = 'Pro přístup otevřete odkaz, který jste dostali spolu s heslem.';
+      $('#loginForm').hidden = true;
+      return;
+    }
+    if (!here) {
+      try { here = await api('/who?p=' + encodeURIComponent(slug)); }
+      catch (e) { $('#loginTitle').textContent = 'Seznam přání'; $('#loginText').textContent = e.message; $('#loginForm').hidden = true; return; }
+    }
+    $('#loginTitle').textContent = 'Přání: ' + here.name;
+    $('#loginText').textContent = 'Zadejte heslo, které jste dostali, a uvidíte dárky, které jsou pro vás.';
+    $('#loginForm').hidden = false; $('#pw').focus();
+  }
 
   async function load() {
     try {
       const data = await api('/lists', { headers: { 'x-token': myToken } });
       lists = data.lists;
+      if (slug) {
+        if (!here) here = await api('/who?p=' + encodeURIComponent(slug)).catch(() => null);
+        // Otevřený odkaz patří profilu, ke kterému host ještě nemá heslo: nabídneme přihlášení.
+        if (here && !lists.some((l) => l.person.id === here.id) && !skipped()) return showLogin(true);
+        if (here && current == null) current = here.id;
+      }
       $('#roleLine').textContent = data.access.length ? 'Přístup: ' + data.access.join(', ') : '';
       $('#login').hidden = true; $('#app').hidden = false;
       render();
     } catch (e) {
-      if (e.status === 401) showLogin();
+      if (e.status === 401) showLogin(false);
       else $('#main').innerHTML = `<p class="empty">${esc(e.message)}</p>`;
     }
   }
@@ -140,16 +160,14 @@
   $('#loginForm').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     $('#loginErr').textContent = '';
-    try { await api('/login', { method: 'POST', json: { password: $('#pw').value } }); $('#pw').value = ''; load(); }
+    try { await api('/login', { method: 'POST', json: { password: $('#pw').value, profile: slug } }); $('#pw').value = ''; current = here ? here.id : current; load(); }
     catch (e) { $('#loginErr').textContent = e.message; }
   });
-  $('#logout').addEventListener('click', async () => { await api('/logout', { method: 'POST', json: {} }).catch(() => {}); lists = []; showLogin(); });
-  $('#addPw').addEventListener('click', () => { $('#pw2').value = ''; $('#pwErr').textContent = ''; $('#pwDlg').showModal(); });
-  $('#pwCancel').addEventListener('click', () => $('#pwDlg').close());
-  $('#pwForm').addEventListener('submit', async (ev) => {
+  $('#logout').addEventListener('click', async () => { await api('/logout', { method: 'POST', json: {} }).catch(() => {}); lists = []; showLogin(false); });
+  $('#backToLists').addEventListener('click', (ev) => {
     ev.preventDefault();
-    try { await api('/login', { method: 'POST', json: { password: $('#pw2').value } }); $('#pwDlg').close(); toast('Heslo přidáno.'); load(); }
-    catch (e) { $('#pwErr').textContent = e.message; }
+    try { sessionStorage.setItem('darky-skip-' + slug, '1'); } catch {}
+    load();
   });
   $('#tabs').addEventListener('click', (ev) => {
     const b = ev.target.closest('[data-p]'); if (!b) return;

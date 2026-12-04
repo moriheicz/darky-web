@@ -5,7 +5,8 @@
 // - Hlavní správce (přihlašovací jméno "admin" + ADMIN_PASSWORD) zakládá profily.
 // - Profil (např. Petr, Jana) se přihlásí jménem a heslem, při prvním přihlášení si heslo změní
 //   a spravuje své dárky, své role a svá hesla pro hosty.
-// - Host zadá heslo, které dostal; může zadat i víc hesel (např. od Petra i od Jany) a uvidí oba seznamy.
+// - Host otevře odkaz profilu (/p/<náhodný řetězec>) a zadá heslo. Když má odkazy od víc lidí,
+//   přihlásí se na každém a uvidí všechny seznamy najednou.
 import { SCHEMA } from './schema.js';
 
 const GUEST_COOKIE = 'host';
@@ -53,6 +54,7 @@ function prepare(env) {
       await env.DB.batch(stmts.map((x) => env.DB.prepare(x)));
     }
     await migrateToProfiles(env);
+    await migrateToLinks(env);
     // Klíč k podepisování přihlášení: z proměnné SESSION_SECRET, jinak se jednou vygeneruje a uloží do databáze.
     secret = env.SESSION_SECRET;
     if (!secret) {
@@ -111,6 +113,35 @@ async function migrateToProfiles(env) {
   stmts.push(env.DB.prepare('CREATE INDEX IF NOT EXISTS access_owner ON access(owner_id)'));
   await env.DB.batch(stmts);
 }
+
+// Verze 3: každý profil má náhodný odkaz pro hosty (/p/<odkaz>) a hesla pro hosty
+// stačí, když jsou jedinečná v rámci profilu. Díky tomu nejde zjistit heslo jiného profilu.
+async function migrateToLinks(env) {
+  const cols = (await env.DB.prepare("SELECT name FROM pragma_table_info('people')").all()).results.map((c) => c.name);
+  if (cols.includes('slug')) return;
+  const people = (await env.DB.prepare('SELECT id FROM people').all()).results;
+  await env.DB.batch([
+    'ALTER TABLE people ADD COLUMN slug TEXT',
+    ...people.map((p) => env.DB.prepare('UPDATE people SET slug = ? WHERE id = ?').bind(newSlug(), p.id)),
+    'CREATE UNIQUE INDEX people_slug ON people(slug)',
+    // Tabulku access je potřeba přestavět, protože původně měla heslo jedinečné napříč celým webem.
+    `CREATE TABLE access_v3 (
+       id INTEGER PRIMARY KEY,
+       label TEXT NOT NULL,
+       password TEXT NOT NULL,
+       role_id INTEGER NOT NULL REFERENCES roles(id),
+       person_id INTEGER,
+       owner_id INTEGER REFERENCES people(id) ON DELETE CASCADE)`,
+    'INSERT INTO access_v3 (id, label, password, role_id, person_id, owner_id) SELECT id, label, password, role_id, person_id, owner_id FROM access',
+    'DROP TABLE access',
+    'ALTER TABLE access_v3 RENAME TO access',
+    'CREATE UNIQUE INDEX access_owner_password ON access(owner_id, password)',
+    'CREATE INDEX IF NOT EXISTS access_owner ON access(owner_id)',
+  ].map((x) => (typeof x === 'string' ? env.DB.prepare(x) : x)));
+}
+
+// Náhodný odkaz: 16 znaků, 96 bitů náhody – nedá se uhodnout.
+const newSlug = () => b64url(crypto.getRandomValues(new Uint8Array(12)));
 
 /* ---------- pomocné funkce ---------- */
 
@@ -269,11 +300,14 @@ async function checkRate(req, env) {
 
 // Přihlášení hosta přidá heslo k těm, která už v prohlížeči má.
 async function guestLogin(req, env) {
-  const { password } = await body(req);
+  const { password, profile } = await body(req);
   const rate = await checkRate(req, env);
   const pw = str(password, 200, 'Heslo');
-  const row = pw && (await env.DB.prepare(
-    'SELECT a.id, a.password FROM access a JOIN roles r ON r.id = a.role_id AND r.owner_id = a.owner_id WHERE a.password = ?').bind(pw).first());
+  const slug = typeof profile === 'string' ? profile : '';
+  // Heslo platí jen pro profil, jehož odkaz host otevřel.
+  const row = pw && slug && (await env.DB.prepare(
+    `SELECT a.id, a.password FROM access a JOIN people p ON p.id = a.owner_id JOIN roles r ON r.id = a.role_id AND r.owner_id = a.owner_id
+     WHERE p.slug = ? AND a.password = ?`).bind(slug, pw).first());
   if (!row) { await rate.fail(); throw new HttpError(401, 'Neznámé heslo.'); }
   await rate.ok();
   const keys = (await readGuestKeys(req, env)).filter((k) => k.accessId !== row.id).map((k) => k.raw);
@@ -307,6 +341,12 @@ async function api(req, env, url) {
   let mt;
 
   if (p === '/login' && m === 'POST') return guestLogin(req, env);
+  if (p === '/who' && m === 'GET') {
+    // Jméno profilu podle odkazu, aby přihlašovací stránka věděla, čí seznam to je.
+    const row = await env.DB.prepare('SELECT id, name FROM people WHERE slug = ?').bind(url.searchParams.get('p') || '').first();
+    if (!row) throw new HttpError(404, 'Tento odkaz neplatí. Požádejte o nový.');
+    return json({ id: row.id, name: row.name });
+  }
   if (p === '/logout' && m === 'POST') return json({ ok: true }, 200, { 'set-cookie': cookieHeader(req, GUEST_COOKIE, '', 0) });
   if (p === '/admin/login' && m === 'POST') return adminLogin(req, env);
   if (p === '/admin/logout' && m === 'POST') return json({ ok: true }, 200, { 'set-cookie': cookieHeader(req, ADMIN_COOKIE, '', 0) });
@@ -447,8 +487,8 @@ async function superApi(req, env, p, m) {
     const hash = await hashPassword(newProfilePassword(b.password));
     if (await env.DB.prepare('SELECT 1 FROM people WHERE username = ? COLLATE NOCASE').bind(username).first()) throw new HttpError(400, 'Toto přihlašovací jméno už existuje.');
     const r = await env.DB.prepare(
-      'INSERT INTO people (name, username, password_hash, must_change, sort) VALUES (?, ?, ?, 1, (SELECT COALESCE(MAX(sort), 0) + 1 FROM people))')
-      .bind(name, username, hash).run();
+      'INSERT INTO people (name, username, password_hash, must_change, slug, sort) VALUES (?, ?, ?, 1, ?, (SELECT COALESCE(MAX(sort), 0) + 1 FROM people))')
+      .bind(name, username, hash, newSlug()).run();
     const id = r.meta.last_row_id;
     await env.DB.batch(DEFAULT_ROLES.map((n, i) => env.DB.prepare('INSERT INTO roles (name, sort, owner_id) VALUES (?, ?, ?)').bind(n, i + 1, id)));
     return json({ ok: true, id });
@@ -533,7 +573,14 @@ async function profileApi(req, env, url, p, m, s) {
         id: g.id, title: g.title, description: g.description, link: g.link, discountCode: g.discount_code,
         price: g.price, imageId: g.image_id, isGroup: !!g.is_group, roles: JSON.parse(g.role_ids || '[]'),
       }));
-    return json({ kind: 'profile', name: s.name, username: s.username, roles, access, gifts });
+    const slug = (await env.DB.prepare('SELECT slug FROM people WHERE id = ?').bind(me).first()).slug;
+    return json({ kind: 'profile', name: s.name, username: s.username, slug, roles, access, gifts });
+  }
+  if (p === '/link' && m === 'POST') {
+    // Nový odkaz: starý přestane fungovat, už přihlášení hosté zůstanou přihlášení.
+    const slug = newSlug();
+    await env.DB.prepare('UPDATE people SET slug = ? WHERE id = ?').bind(slug, me).run();
+    return json({ ok: true, slug });
   }
 
   // --- dárky
@@ -623,7 +670,7 @@ async function profileApi(req, env, url, p, m, s) {
 
   // --- hesla pro hosty
   if (p === '/access' && m === 'POST') {
-    const f = await accessFields(env, await body(req), null, ownRole);
+    const f = await accessFields(env, await body(req), null, ownRole, me);
     const r = await env.DB.prepare('INSERT INTO access (label, password, role_id, owner_id) VALUES (?, ?, ?, ?)').bind(f.label, f.password, f.roleId, me).run();
     return json({ ok: true, id: r.meta.last_row_id });
   }
@@ -631,7 +678,7 @@ async function profileApi(req, env, url, p, m, s) {
     const id = Number(mt[1]);
     if (!(await env.DB.prepare('SELECT 1 FROM access WHERE id = ? AND owner_id = ?').bind(id, me).first())) throw new HttpError(404, 'Heslo nebylo nalezeno.');
     if (m === 'PUT') {
-      const f = await accessFields(env, await body(req), id, ownRole);
+      const f = await accessFields(env, await body(req), id, ownRole, me);
       await env.DB.prepare('UPDATE access SET label = ?, password = ?, role_id = ? WHERE id = ?').bind(f.label, f.password, f.roleId, id).run();
       return json({ ok: true });
     }
@@ -673,15 +720,14 @@ async function setGiftRoles(env, giftId, roles, me) {
   ]);
 }
 
-async function accessFields(env, b, selfId, ownRole) {
+async function accessFields(env, b, selfId, ownRole, me) {
   const label = str(b.label, 60, 'Popisek');
   const password = str(b.password, 200, 'Heslo');
   if (!label) throw new HttpError(400, 'Zadejte, pro koho heslo je, třeba „Rodina“.');
   if (password.length < 6) throw new HttpError(400, 'Heslo pro hosty musí mít aspoň 6 znaků.');
   const roleId = await ownRole(b.roleId);
-  if (password === env.ADMIN_PASSWORD) throw new HttpError(400, 'Toto heslo nejde použít, zvolte jiné.');
-  // Hosté se přihlašují jen heslem, takže musí být jedinečné napříč všemi profily.
-  if (await env.DB.prepare('SELECT 1 FROM access WHERE password = ? AND id <> ?').bind(password, selfId ?? -1).first())
-    throw new HttpError(400, 'Toto heslo už se používá, zvolte jiné.');
+  // Kontrola jen mezi hesly tohoto profilu – o heslech jiných profilů se nic nedozví.
+  if (await env.DB.prepare('SELECT 1 FROM access WHERE owner_id = ? AND password = ? AND id <> ?').bind(me, password, selfId ?? -1).first())
+    throw new HttpError(400, 'Toto heslo už máte u jiné role, zvolte jiné.');
   return { label, password, roleId };
 }
