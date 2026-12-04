@@ -1,4 +1,4 @@
-# Seznam přání (test)
+# Seznam přání
 
 Jednoduchý web se seznamem dárků pro rodinu a přátele. Běží zdarma na Cloudflare (Workers + databáze D1).
 
