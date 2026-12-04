@@ -6,7 +6,8 @@ Jednoduchý web se seznamem dárků pro rodinu a přátele. Běží zdarma na Cl
 - **Rezervace:** host dárek zarezervuje a ostatní uvidí jen „Rezervováno“. Rezervaci jde zrušit odkudkoli po přihlášení heslem (např. z mobilu i počítače).
 - **Složíme se:** u dražších dárků se může přidat víc lidí. U sbírky jsou vidět jména a částky účastníků a kdokoli přihlášený může příspěvek odebrat. Kontakt na zakladatele vidí jen ti, kdo se zapojili.
 - **Překvapení:** správa rezervace neukazuje. Upozorní vás jen tehdy, když chcete smazat (nebo změnit typ) dárku, který už někdo rezervoval.
-- **Víc seznamů:** každá osoba (vy, manželka, děti) má svůj seznam. Heslo, které patří některé osobě, jí její vlastní seznam nezobrazí.
+- **Profily:** hlavní správce zakládá profily (vy, manželka, děti). Každý profil se přihlásí jménem a heslem, při prvním přihlášení si heslo změní a spravuje si vlastní dárky, role a hesla pro hosty. Ostatní profily do jeho seznamu nevidí.
+- **Víc hesel najednou:** host, který dostal heslo od víc lidí (např. od manžela i manželky), zadá další heslo přes „Zadat další heslo“ a uvidí všechny seznamy.
 - U dárku můžete vyplnit popis, odkaz do obchodu, slevový kód, cenu a nahrát vlastní fotku. Fotku prohlížeč před nahráním zmenší.
 
 ## Adresy
@@ -24,7 +25,7 @@ Jednoduchý web se seznamem dárků pro rodinu a přátele. Běží zdarma na Cl
 4. Nastavení nechte, jak je (příkaz pro nasazení `npx wrangler deploy`), a klikněte na **Deploy**. Cloudflare při prvním nasazení sám založí databázi D1.
 5. Až nasazení doběhne, otevřete Worker **darky** → **Settings → Variables and Secrets** → **Add**:
    - Type: **Secret**, Name: `ADMIN_PASSWORD`, Value: vaše heslo správce (aspoň 10 znaků, nikomu ho nedávejte).
-6. Otevřete adresu `…workers.dev/admin`, přihlaste se heslem správce a pokračujte níže.
+6. Otevřete adresu `…workers.dev/admin`, přihlaste se jménem `admin` a heslem správce a pokračujte níže.
 
 Tabulky v databázi si web vytvoří sám při první návštěvě. Každá další změna v repozitáři (větev `main`) se na Cloudflare nasadí automaticky.
 
@@ -32,25 +33,28 @@ Tabulky v databázi si web vytvoří sám při první návštěvě. Každá dal�
 
 ## První nastavení ve správě
 
-1. Záložka **Osoby a hesla → Osoby a jejich seznamy:** přidejte sebe (např. „Petr“). Později můžete přidat manželku nebo děti.
-2. **Hesla pro hosty:** přidejte tři hesla, například:
+1. **Hlavní správce** (jméno `admin` + `ADMIN_PASSWORD`) založí profily: jméno pro hosty (např. „Petr“), přihlašovací jméno (např. `petr`) a první, dočasné heslo. Profil si ho při prvním přihlášení musí změnit. Kdo heslo zapomene, tomu správce nastaví nové dočasné.
+2. **Každý profil** se přihlásí na `/admin` svým jménem a heslem a:
+   - na záložce **Role a hesla pro hosty** si nastaví hesla, například:
 
-   | Pro koho | Heslo | Role | Je to jedna z osob? |
-   |---|---|---|---|
-   | Manželka | (vymyslete) | Manžel/manželka | Ne (Až bude mít manželka svůj seznam, vyberte ji, ať nevidí svoje rezervace.) |
-   | Rodina | (vymyslete) | Rodina | Ne |
-   | Přátelé | (vymyslete) | Přátelé | Ne |
+     | Pro koho | Heslo | Role |
+     |---|---|---|
+     | Manželka | (vymyslete) | Manžel/manželka |
+     | Rodina | (vymyslete) | Rodina |
+     | Přátelé | (vymyslete) | Přátelé |
 
-3. Na záložce se svým jménem přidejte dárky. U každého zaškrtněte, **kdo ho uvidí**. Dárek jen pro manželku tedy bude mít zaškrtnutou jen roli „Manžel/manželka“.
-4. Pošlete rodině a přátelům adresu webu a jejich heslo.
+   - na záložce **Dárky** přidá dárky a u každého zaškrtne, **kdo ho uvidí**.
+3. Pošlete rodině a přátelům adresu webu a jejich heslo. Hesla pro hosty musí být na celém webu jedinečná, protože se host přihlašuje jen heslem.
 
 Když heslo změníte, všichni, kdo ho používali, se odhlásí a musí zadat nové.
+
+**Převod z dřívější verze:** dosavadní osoby se samy změnily na profily (přihlašovací jméno = jméno malými písmeny). Dosavadní role a hesla pro hosty dostal první profil, ostatní profily mají kopie rolí. Profil, který neměl heslo pro správu, nemá heslo vůbec: hlavní správce mu ho nastaví.
 
 ## Bezpečnost
 
 - Viditelnost dárků, fotek i rezervací kontroluje server podle hesla. Fotky dárků, které role nevidí, nejdou stáhnout ani přes přímý odkaz.
 - Po 10 špatných pokusech o heslo se přihlášení z dané adresy na 15 minut zablokuje.
-- Hesla pro hosty jsou v databázi uložená čitelně, abyste je ve správě viděli a mohli je rozeslat. Nepoužívejte je proto jinde.
+- Hesla profilů jsou uložená jen jako bezpečný otisk (PBKDF2). Hesla pro hosty jsou v databázi uložená čitelně, abyste je ve správě viděli a mohli je rozeslat. Nepoužívejte je proto jinde.
 - Stránky nejsou indexované vyhledávači (`noindex`).
 
 ## Pro vývojáře
