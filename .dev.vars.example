@@ -1,0 +1,2 @@
+# Pro lokální spuštění zkopírujte do .dev.vars a vyplňte.
+ADMIN_PASSWORD=zvolte-si-heslo-spravce

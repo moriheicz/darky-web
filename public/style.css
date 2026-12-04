@@ -1,0 +1,83 @@
+/*
+VOICE: warm, domácí, klidné; dárky pro blízké, žádný e-shop.
+IDEA: visačka na dárku – karta s mašlí, papírový štítek s cenou.
+PICTURE: vlastní krabička s mašlí na přihlášení; v seznamu jsou obrázkem samotné karty dárků.
+COLOUR and TYPE: vínově červená mašle, bílý papír, zlatá jako akcent; Fraunces na nadpisy, Figtree na text.
+LAYOUT: vínový pás s názvem a záložkami osob, pod ním mřížka karet; na mobilu jeden sloupec.
+*/
+:root{color-scheme:light dark;
+  --bg:light-dark(#f7f4f2,#171112);--paper:light-dark(#ffffff,#221a1c);--ink:light-dark(#22181a,#f3ecec);
+  --muted:light-dark(#6d5f62,#b9a9ac);--line:light-dark(#e6dedd,#3a2e31);
+  --wine:#8c1c3a;--wine-2:light-dark(#6e1430,#b3294f);--on-wine:#fff6f3;--gold:light-dark(#b9841b,#e2b04a);
+  --ok:light-dark(#2f6b45,#7cc79a);--warn:light-dark(#a2361f,#ff9a7d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Fraunces,Georgia,serif;font-weight:600;line-height:1.1;text-wrap:balance;margin:0}
+a{color:inherit}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 18px;border-radius:999px;border:1.5px solid var(--wine-2);background:var(--wine);color:var(--on-wine);font-weight:600;cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn:hover{background:var(--wine-2)}
+.btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+.btn.ghost:hover{border-color:var(--wine-2)}
+.btn.small{min-height:36px;padding:0 12px;font-size:14px}
+.btn.danger{background:transparent;color:var(--warn);border-color:currentColor}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+input,select,textarea{width:100%;min-height:44px;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--paper)}
+textarea{min-height:90px;resize:vertical}
+label{display:block;font-weight:600;font-size:14px;margin:14px 0 4px}
+.hint{font-size:13px;color:var(--muted);margin:4px 0 0}
+.err{color:var(--warn);font-weight:600;min-height:1.5em;margin:10px 0 0}
+
+/* přihlášení */
+.login{min-height:100vh;display:grid;place-items:center;padding:24px;background:var(--wine)}
+.login-card{width:min(420px,100%);background:var(--paper);border-radius:22px;padding:28px 28px 24px;box-shadow:0 30px 60px -20px #0006;text-align:center}
+.login-card svg{width:150px;height:auto;margin:-80px auto 6px;display:block;filter:drop-shadow(0 12px 14px #0003)}
+.login-card h1{font-size:36px}
+.login-card p{color:var(--muted);margin:8px 0 18px}
+.login-card form{display:grid;gap:10px;text-align:left}
+
+/* hlavička */
+.top{background:var(--wine);color:var(--on-wine);padding:22px max(5vw,16px) 0}
+.top-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;max-width:1240px;margin:0 auto}
+.top h1{font-size:clamp(30px,5vw,46px)}
+.top .sub{opacity:.8;font-size:14px}
+.top .btn.ghost{color:var(--on-wine);border-color:#fff5}
+.tabs{display:flex;gap:4px;overflow-x:auto;max-width:1240px;margin:18px auto 0;scrollbar-width:none}
+.tabs button{flex:none;min-height:44px;padding:0 18px;border:0;border-radius:12px 12px 0 0;background:#ffffff1f;color:var(--on-wine);font-weight:600;cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--bg);color:var(--ink)}
+main{max-width:1240px;margin:0 auto;padding:24px max(5vw,16px) 60px}
+
+/* karty dárků */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr));gap:20px}
+.card{position:relative;display:flex;flex-direction:column;background:var(--paper);border:1px solid var(--line);border-radius:18px;overflow:hidden;box-shadow:0 1px 0 var(--line),0 12px 24px -18px #0005}
+.card.taken{opacity:.72}
+.pic{aspect-ratio:4/3;background:linear-gradient(135deg,light-dark(#f2e9e6,#2b2023),light-dark(#e9dcd8,#33262a));display:grid;place-items:center;overflow:hidden}
+.pic img{width:100%;height:100%;object-fit:cover;display:block}
+.pic svg{width:72px;opacity:.55}
+.tag{position:absolute;top:12px;right:12px;background:var(--paper);color:var(--ink);font-weight:700;padding:4px 12px 4px 18px;border-radius:6px 999px 999px 6px;box-shadow:0 2px 8px #0003;white-space:nowrap}
+.tag::before{content:"";position:absolute;left:7px;top:50%;width:6px;height:6px;margin-top:-3px;border-radius:50%;background:var(--bg);box-shadow:inset 0 0 0 1.5px var(--line)}
+.body{padding:16px 18px 18px;display:flex;flex-direction:column;gap:10px;flex:1}
+.body h3{font-size:21px}
+.desc{margin:0;color:var(--muted);white-space:pre-line}
+.code{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px}
+.code b{font-family:ui-monospace,Menlo,monospace;letter-spacing:.04em;background:light-dark(#fbf3dd,#3a2f17);border:1.5px dashed var(--gold);padding:3px 10px;border-radius:8px}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto;padding-top:6px}
+.status{font-weight:600;font-size:15px}
+.status.ok{color:var(--ok)}
+.bar{height:8px;border-radius:99px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--gold);border-radius:inherit}
+.members{font-size:14px;margin:0;padding:10px 12px;border-radius:10px;background:var(--bg);list-style:none}
+.members li{display:flex;justify-content:space-between;gap:8px}
+.empty{padding:48px 20px;text-align:center;color:var(--muted);background:var(--paper);border:1.5px dashed var(--line);border-radius:18px}
+
+/* dialog */
+dialog{border:0;border-radius:20px;padding:0;width:min(520px,calc(100vw - 24px));background:var(--paper);color:var(--ink);box-shadow:0 30px 80px #0007}
+dialog::backdrop{background:#1a0a0f99}
+dialog form{padding:22px 22px 18px}
+dialog h2{font-size:26px;margin-bottom:6px}
+.dlg-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:18px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;font-weight:600;z-index:10;max-width:calc(100vw - 32px)}
+@media (prefers-reduced-motion:no-preference){.card{animation:rise .35s ease both}@keyframes rise{from{opacity:0;transform:translateY(8px)}}}

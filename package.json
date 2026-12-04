@@ -1,0 +1,12 @@
+{
+  "name": "darky",
+  "private": true,
+  "description": "Jednoduchý seznam přání s rezervacemi a hesly podle rolí (Cloudflare Workers + D1)",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.171.0"
+  }
+}

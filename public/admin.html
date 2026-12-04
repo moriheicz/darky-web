@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Správa dárků</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&family=Fraunces:opsz,wght@9..144,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+<style>
+.rows{display:grid;gap:10px}
+.row{display:grid;grid-template-columns:72px minmax(0,1fr) auto;gap:14px;align-items:center;background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:10px}
+.row .th{width:72px;height:56px;border-radius:8px;overflow:hidden;background:var(--bg);display:grid;place-items:center}
+.row .th img{width:100%;height:100%;object-fit:cover}.row .th svg{width:40px;opacity:.6}
+.row h3{font-size:18px}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.chip{font-size:13px;padding:1px 9px;border-radius:99px;background:var(--bg);border:1px solid var(--line)}
+.chip.none{color:var(--warn);border-color:currentColor}
+.chip.grp{border-color:var(--gold)}
+.row .ops{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.bar-top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:18px}
+.checks{display:flex;flex-wrap:wrap;gap:8px}
+.checks label{display:flex;align-items:center;gap:8px;margin:0;font-weight:400;font-size:16px;min-height:44px;padding:0 14px;border:1.5px solid var(--line);border-radius:999px;cursor:pointer}
+.checks input{width:18px;height:18px;min-height:0;accent-color:var(--wine)}
+.preview{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.preview img{width:120px;height:90px;object-fit:cover;border-radius:10px}
+.set{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:18px;margin-bottom:22px}
+.set h2{font-size:24px;margin-bottom:4px}
+.set form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;align-items:end;padding:10px 0;border-top:1px solid var(--line)}
+.set form label{margin:0 0 2px}
+.set form .ops{display:flex;gap:6px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+@media(max-width:600px){.row{grid-template-columns:56px minmax(0,1fr)}.row .th{width:56px;height:44px}.row .ops{grid-column:1/-1;justify-content:flex-start}.two{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<section class="login" id="login" hidden>
+  <div class="login-card">
+    <div id="loginPic"></div>
+    <h1>Správa dárků</h1>
+    <p>Přihlaste se heslem správce.</p>
+    <form id="loginForm">
+      <input id="pw" type="password" autocomplete="current-password" placeholder="Heslo správce" aria-label="Heslo správce" required>
+      <button class="btn" type="submit">Přihlásit</button>
+      <p class="err" id="loginErr" role="alert"></p>
+    </form>
+  </div>
+</section>
+
+<div id="app" hidden>
+  <header class="top">
+    <div class="top-row">
+      <div><h1>Správa dárků</h1><div class="sub">Rezervace tu záměrně nevidíte, ať zůstane překvapení.</div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn ghost small" href="/" target="_blank">Stránka pro hosty</a><button class="btn ghost small" id="logout">Odhlásit</button></div>
+    </div>
+    <nav class="tabs" id="tabs" role="tablist"></nav>
+  </header>
+  <main id="main"></main>
+</div>
+
+<dialog id="giftDlg">
+  <form id="giftForm">
+    <h2 id="giftTitle">Nový dárek</h2>
+    <label for="fTitle">Název</label><input id="fTitle" required maxlength="120">
+    <label for="fDesc">Popis</label><textarea id="fDesc" maxlength="2000" placeholder="Velikost, barva, cokoli, co pomůže"></textarea>
+    <label for="fLink">Odkaz do obchodu</label><input id="fLink" type="url" placeholder="https://…">
+    <div class="two">
+      <div><label for="fPrice">Cena (Kč)</label><input id="fPrice" inputmode="numeric"></div>
+      <div><label for="fCode">Slevový kód</label><input id="fCode" maxlength="80"></div>
+    </div>
+    <label for="fImg">Fotka</label>
+    <div class="preview"><span id="imgPrev"></span><input id="fImg" type="file" accept="image/*" style="flex:1 1 220px"><button type="button" class="btn ghost small" id="imgRemove" hidden>Odebrat fotku</button></div>
+    <p class="hint">Fotku před nahráním automaticky zmenším.</p>
+    <label>Kdo dárek uvidí</label>
+    <div class="checks" id="fRoles"></div>
+    <label>Typ</label>
+    <div class="checks"><label><input type="checkbox" id="fGroup"> Složíme se (může přispět víc lidí)</label></div>
+    <p class="err" id="giftErr" role="alert"></p>
+    <div class="dlg-actions"><button type="button" class="btn ghost" id="giftCancel">Zrušit</button><button class="btn" type="submit" id="giftSave">Uložit</button></div>
+  </form>
+</dialog>
+
+<script src="/common.js"></script>
+<script>
+{
+  let D = null, tab = null, editing = null, imageId = null;
+  try { tab = sessionStorage.getItem('darky-admin-tab'); } catch {}
+  $('#loginPic').innerHTML = GIFT_SVG;
+
+  const showLogin = () => { $('#app').hidden = true; $('#login').hidden = false; $('#pw').focus(); };
+  const fail = (e) => { if (e.status === 401) showLogin(); else toast(e.message); };
+
+  async function load() {
+    try { D = await api('/admin/data'); } catch (e) { return fail(e); }
+    $('#login').hidden = true; $('#app').hidden = false;
+    render();
+  }
+
+  function render() {
+    const tabs = D.people.map((p) => ({ id: 'p' + p.id, name: p.name }));
+    if (D.kind === 'admin') tabs.push({ id: 'set', name: 'Osoby a hesla' });
+    if (!tabs.some((t) => t.id === tab)) tab = tabs[0]?.id || 'set';
+    $('#tabs').innerHTML = tabs.map((t) => `<button role="tab" data-t="${t.id}" aria-selected="${t.id === tab}">${esc(t.name)}</button>`).join('');
+    if (tab === 'set') return renderSettings();
+    const person = D.people.find((p) => 'p' + p.id === tab);
+    const gifts = D.gifts.filter((g) => g.personId === person.id);
+    const roleName = (id) => D.roles.find((r) => r.id === id)?.name;
+    $('#main').innerHTML = `<div class="bar-top"><h2 style="font-size:30px">Přání: ${esc(person.name)}</h2>
+      <button class="btn" data-new="${person.id}">Přidat dárek</button></div>
+      ${gifts.length ? `<div class="rows">${gifts.map((g, i) => `<div class="row">
+        <div class="th">${g.imageId ? `<img src="/img/${esc(g.imageId)}" alt="">` : GIFT_SVG}</div>
+        <div><h3>${esc(g.title)}</h3><div class="hint">${g.price != null ? kc(g.price) : 'bez ceny'}${g.link ? ' · odkaz' : ''}${g.discountCode ? ' · slevový kód' : ''}</div>
+          <div class="chips">${g.isGroup ? '<span class="chip grp">Složíme se</span>' : ''}${g.roles.length
+            ? g.roles.map((r) => `<span class="chip">${esc(roleName(r))}</span>`).join('') : '<span class="chip none">Nikdo ho nevidí</span>'}</div></div>
+        <div class="ops"><button class="btn ghost small" data-mv="${g.id}" data-d="-1" ${i ? '' : 'disabled'} aria-label="Posunout výš">↑</button>
+          <button class="btn ghost small" data-mv="${g.id}" data-d="1" ${i < gifts.length - 1 ? '' : 'disabled'} aria-label="Posunout níž">↓</button>
+          <button class="btn ghost small" data-edit="${g.id}">Upravit</button><button class="btn danger small" data-del="${g.id}">Smazat</button></div>
+      </div>`).join('')}</div>` : '<p class="empty">Seznam je zatím prázdný. Přidejte první dárek.</p>'}`;
+  }
+
+  function renderSettings() {
+    const opt = (list, sel, empty) => (empty ? `<option value="">${empty}</option>` : '') + list.map((x) => `<option value="${x.id}" ${x.id === sel ? 'selected' : ''}>${esc(x.name)}</option>`).join('');
+    const ops = (kind, id) => `<div class="ops"><button class="btn small">${id ? 'Uložit' : 'Přidat'}</button>${id ? `<button type="button" class="btn danger small" data-rm="${kind}" data-id="${id}">Smazat</button>` : ''}</div>`;
+    const person = (p) => `<form data-kind="people" data-id="${p.id || ''}">
+      <div><label>Jméno</label><input name="name" value="${esc(p.name || '')}" required maxlength="60"></div>
+      <div><label>Heslo pro správu jen tohoto seznamu</label><input name="managerPassword" value="${esc(p.managerPassword || '')}" placeholder="nepovinné"></div>${ops('people', p.id)}</form>`;
+    const role = (r) => `<form data-kind="roles" data-id="${r.id || ''}"><div><label>Název role</label><input name="name" value="${esc(r.name || '')}" required maxlength="40"></div>${ops('roles', r.id)}</form>`;
+    const acc = (a) => `<form data-kind="access" data-id="${a.id || ''}">
+      <div><label>Pro koho</label><input name="label" value="${esc(a.label || '')}" required maxlength="60" placeholder="např. Rodina"></div>
+      <div><label>Heslo</label><input name="password" value="${esc(a.password || '')}" required minlength="4"></div>
+      <div><label>Role</label><select name="roleId" required>${opt(D.roles, a.roleId, a.id ? '' : 'Vyberte…')}</select></div>
+      <div><label>Je to jedna z osob?</label><select name="personId">${opt(D.people, a.personId, 'Ne')}</select></div>${ops('access', a.id)}</form>`;
+    $('#main').innerHTML = `
+      <section class="set"><h2>Hesla pro hosty</h2><p class="hint">Každé heslo patří k jedné roli a host uvidí jen dárky, u kterých je jeho role zaškrtnutá. Když heslo patří některé osobě (třeba manželce), její vlastní seznam se jí nezobrazí, aby neviděla rezervace.</p>
+        ${D.access.map(acc).join('')}${acc({})}</section>
+      <section class="set"><h2>Osoby a jejich seznamy</h2><p class="hint">Každá osoba má jeden seznam přání. Heslo pro správu umožní osobě upravovat jen svůj seznam na této stránce.</p>
+        ${D.people.map(person).join('')}${person({})}</section>
+      <section class="set"><h2>Role</h2><p class="hint">Role nastavujete u každého dárku v políčku „Kdo dárek uvidí“.</p>
+        ${D.roles.map(role).join('')}${role({})}</section>`;
+  }
+
+  /* --- dárek: dialog --- */
+  function openGift(g, personId) {
+    editing = g ? g.id : null; imageId = g ? g.imageId : null;
+    $('#giftTitle').textContent = g ? 'Upravit dárek' : 'Nový dárek';
+    $('#fTitle').value = g?.title || ''; $('#fDesc').value = g?.description || ''; $('#fLink').value = g?.link || '';
+    $('#fPrice').value = g?.price ?? ''; $('#fCode').value = g?.discountCode || ''; $('#fGroup').checked = !!g?.isGroup; $('#fImg').value = '';
+    const sel = g ? g.roles : D.roles.map((r) => r.id);
+    $('#fRoles').innerHTML = D.roles.map((r) => `<label><input type="checkbox" value="${r.id}" ${sel.includes(r.id) ? 'checked' : ''}> ${esc(r.name)}</label>`).join('');
+    $('#giftForm').dataset.person = personId;
+    $('#giftErr').textContent = '';
+    showPreview();
+    $('#giftDlg').showModal();
+  }
+  function showPreview() {
+    $('#imgPrev').innerHTML = imageId ? `<img src="/img/${esc(imageId)}" alt="Náhled fotky">` : '';
+    $('#imgRemove').hidden = !imageId;
+  }
+  async function shrink(file) {
+    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const scale = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    for (const q of [0.85, 0.7, 0.55]) {
+      const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', q));
+      if (blob && blob.size < 1.4 * 1024 * 1024) return blob;
+    }
+    throw new Error('Fotku se nepodařilo dost zmenšit.');
+  }
+  $('#fImg').addEventListener('change', async () => {
+    const f = $('#fImg').files[0]; if (!f) return;
+    $('#giftSave').disabled = true; $('#imgPrev').textContent = 'Nahrávám…';
+    try { imageId = (await api('/admin/images', { method: 'POST', body: await shrink(f), headers: { 'content-type': 'image/jpeg' } })).id; }
+    catch (e) { $('#giftErr').textContent = e.message || 'Fotku nejde načíst.'; }
+    $('#giftSave').disabled = false; showPreview();
+  });
+  $('#imgRemove').addEventListener('click', () => { imageId = null; $('#fImg').value = ''; showPreview(); });
+  $('#giftCancel').addEventListener('click', () => $('#giftDlg').close());
+  $('#giftForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const data = {
+      personId: Number($('#giftForm').dataset.person), title: $('#fTitle').value, description: $('#fDesc').value, link: $('#fLink').value,
+      price: $('#fPrice').value, discountCode: $('#fCode').value, imageId, isGroup: $('#fGroup').checked,
+      roles: [...$('#fRoles').querySelectorAll('input:checked')].map((i) => Number(i.value)),
+    };
+    const save = (force) => api(editing ? `/admin/gifts/${editing}` : '/admin/gifts', { method: editing ? 'PUT' : 'POST', json: { ...data, force } });
+    try { await save(false); }
+    catch (e) {
+      if (!(e.status === 409 && e.data.reserved)) return ($('#giftErr').textContent = e.message);
+      if (!(await ask('Dárek je už rezervovaný', e.message, 'Přesto uložit', true))) return;
+      try { await save(true); } catch (e2) { return ($('#giftErr').textContent = e2.message); }
+    }
+    $('#giftDlg').close(); toast('Uloženo.'); load();
+  });
+
+  /* --- události --- */
+  $('#tabs').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-t]'); if (!b) return;
+    tab = b.dataset.t; try { sessionStorage.setItem('darky-admin-tab', tab); } catch {}
+    render();
+  });
+  $('#main').addEventListener('click', async (ev) => {
+    const t = ev.target.closest('button'); if (!t) return;
+    if (t.dataset.new) return openGift(null, Number(t.dataset.new));
+    if (t.dataset.edit) { const g = D.gifts.find((x) => x.id === Number(t.dataset.edit)); return openGift(g, g.personId); }
+    if (t.dataset.del) {
+      const id = Number(t.dataset.del), g = D.gifts.find((x) => x.id === id);
+      if (!(await ask('Smazat dárek?', `„${g.title}“ zmizí ze seznamu.`, 'Smazat', true))) return;
+      try { await api(`/admin/gifts/${id}`, { method: 'DELETE' }); }
+      catch (e) {
+        if (!(e.status === 409 && e.data.reserved)) return fail(e);
+        if (!(await ask('Dárek je už rezervovaný', e.message, 'Přesto smazat', true))) return;
+        try { await api(`/admin/gifts/${id}?force=1`, { method: 'DELETE' }); } catch (e2) { return fail(e2); }
+      }
+      toast('Smazáno.'); return load();
+    }
+    if (t.dataset.mv) {
+      const g = D.gifts.find((x) => x.id === Number(t.dataset.mv));
+      const ids = D.gifts.filter((x) => x.personId === g.personId).map((x) => x.id);
+      const i = ids.indexOf(g.id), j = i + Number(t.dataset.d);
+      [ids[i], ids[j]] = [ids[j], ids[i]];
+      try { await api('/admin/gifts/order', { method: 'POST', json: { ids } }); } catch (e) { return fail(e); }
+      return load();
+    }
+    if (t.dataset.rm) {
+      const label = { people: 'osobu', roles: 'roli', access: 'heslo' }[t.dataset.rm];
+      if (!(await ask(`Smazat ${label}?`, 'Tento krok nejde vrátit.', 'Smazat', true))) return;
+      try { await api(`/admin/${t.dataset.rm}/${t.dataset.id}`, { method: 'DELETE' }); toast('Smazáno.'); load(); } catch (e) { fail(e); }
+    }
+  });
+  $('#main').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const f = ev.target, id = f.dataset.id;
+    const data = Object.fromEntries(new FormData(f));
+    try { await api(`/admin/${f.dataset.kind}${id ? '/' + id : ''}`, { method: id ? 'PUT' : 'POST', json: data }); toast(id ? 'Uloženo.' : 'Přidáno.'); load(); }
+    catch (e) { fail(e); }
+  });
+  $('#loginForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault(); $('#loginErr').textContent = '';
+    try { await api('/admin/login', { method: 'POST', json: { password: $('#pw').value } }); $('#pw').value = ''; load(); }
+    catch (e) { $('#loginErr').textContent = e.message; }
+  });
+  $('#logout').addEventListener('click', async () => { await api('/admin/logout', { method: 'POST', json: {} }).catch(() => {}); showLogin(); });
+
+  load();
+}
+</script>
+</body>
+</html>

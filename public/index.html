@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Seznam přání</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&family=Fraunces:opsz,wght@9..144,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<section class="login" id="login" hidden>
+  <div class="login-card">
+    <div id="loginPic"></div>
+    <h1>Seznam přání</h1>
+    <p>Zadejte heslo, které jste dostali, a uvidíte dárky, které jsou pro vás.</p>
+    <form id="loginForm">
+      <input id="pw" type="password" autocomplete="current-password" placeholder="Heslo" aria-label="Heslo" required>
+      <button class="btn" type="submit">Vstoupit</button>
+      <p class="err" id="loginErr" role="alert"></p>
+    </form>
+  </div>
+</section>
+
+<div id="app" hidden>
+  <header class="top">
+    <div class="top-row">
+      <div><h1>Seznam přání</h1><div class="sub" id="roleLine"></div></div>
+      <button class="btn ghost small" id="logout">Odhlásit</button>
+    </div>
+    <nav class="tabs" id="tabs" role="tablist" aria-label="Čí seznam"></nav>
+  </header>
+  <main id="main"><p class="empty">Načítám…</p></main>
+</div>
+
+<dialog id="joinDlg">
+  <form id="joinForm">
+    <h2>Přidat se ke sbírce</h2>
+    <p class="hint" id="joinInfo"></p>
+    <label for="jName">Vaše jméno</label><input id="jName" required maxlength="80" autocomplete="name">
+    <label for="jContact">Telefon nebo e-mail</label><input id="jContact" required maxlength="120">
+    <p class="hint">Jméno a kontakt uvidí jen ostatní, kdo se do sbírky zapojí. Obdarovaný je neuvidí.</p>
+    <label for="jAmount">Kolik přispějete (Kč)</label><input id="jAmount" inputmode="numeric" placeholder="nepovinné">
+    <p class="err" id="joinErr" role="alert"></p>
+    <div class="dlg-actions"><button type="button" class="btn ghost" id="joinCancel">Zpět</button><button class="btn" type="submit">Přidat se</button></div>
+  </form>
+</dialog>
+
+<script src="/common.js"></script>
+<script>
+{
+  // Náhodný identifikátor tohoto prohlížeče: díky němu jde vlastní rezervaci zrušit.
+  let myToken = '';
+  try { myToken = localStorage.getItem('darky-token') || ''; } catch {}
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(myToken)) {
+    myToken = [...crypto.getRandomValues(new Uint8Array(18))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    try { localStorage.setItem('darky-token', myToken); } catch {}
+  }
+  let lists = [], current = null, joinGift = null;
+  try { current = Number(sessionStorage.getItem('darky-tab')) || null; } catch {}
+
+  $('#loginPic').innerHTML = GIFT_SVG;
+
+  function showLogin() { $('#app').hidden = true; $('#login').hidden = false; $('#pw').focus(); }
+
+  async function load() {
+    try {
+      const data = await api('/lists', { headers: { 'x-token': myToken } });
+      lists = data.lists;
+      $('#roleLine').textContent = data.role ? 'Přihlášeno jako: ' + data.role : '';
+      $('#login').hidden = true; $('#app').hidden = false;
+      render();
+    } catch (e) {
+      if (e.status === 401) showLogin();
+      else $('#main').innerHTML = `<p class="empty">${esc(e.message)}</p>`;
+    }
+  }
+
+  function render() {
+    if (!lists.some((l) => l.person.id === current)) current = lists[0]?.person.id ?? null;
+    $('#tabs').innerHTML = lists.length > 1 ? lists.map((l) =>
+      `<button role="tab" data-p="${l.person.id}" aria-selected="${l.person.id === current}">${esc(l.person.name)}</button>`).join('') : '';
+    const list = lists.find((l) => l.person.id === current);
+    if (!list) { $('#main').innerHTML = '<p class="empty">Zatím tu pro vás nejsou žádné dárky.</p>'; return; }
+    $('#main').innerHTML = `<h2 style="font-size:32px;margin:0 0 18px">Přání: ${esc(list.person.name)}</h2>
+      <div class="grid">${list.gifts.map(card).join('')}</div>
+      <p class="hint" style="margin-top:28px">Rezervaci zrušíte jen ve stejném prohlížeči, ve kterém jste ji udělali.</p>`;
+  }
+
+  function card(g) {
+    const s = g.status;
+    const taken = g.isGroup ? s.full && !s.mine : s.reserved && !s.mine;
+    let state = '', buttons = '';
+    if (!g.isGroup) {
+      if (s.mine) { state = '<div class="status ok">Rezervováno vámi</div>'; buttons = `<button class="btn ghost small" data-a="unreserve" data-id="${g.id}">Zrušit rezervaci</button>`; }
+      else if (s.reserved) state = '<div class="status">Rezervováno</div>';
+      else buttons = `<button class="btn small" data-a="reserve" data-id="${g.id}">Rezervovat</button>`;
+    } else {
+      const pct = g.price ? Math.min(100, Math.round((s.total / g.price) * 100)) : 0;
+      state = `<div class="status">Složíme se${s.count ? ' · ' + s.count + (s.count === 1 ? ' člověk' : s.count < 5 ? ' lidé' : ' lidí') : ''}</div>`;
+      if (g.price) state += `<div class="bar" title="${pct} %"><i style="width:${pct}%"></i></div><div class="hint">Vybráno ${kc(s.total)} z ${kc(g.price)}</div>`;
+      else if (s.total) state += `<div class="hint">Přislíbeno ${kc(s.total)}</div>`;
+      if (s.mine) {
+        const org = s.organizer;
+        state += `<ul class="members">${s.members.map((m) => `<li><span>${esc(m.name)}${m.mine ? ' (vy)' : ''}</span><span>${m.amount != null ? kc(m.amount) : ''}</span></li>`).join('')}</ul>`;
+        if (org) state += `<div class="hint">Dárek koordinuje <b>${esc(org.name)}</b>, kontakt: ${esc(org.contact)}</div>`;
+        buttons = `<button class="btn ghost small" data-a="leave" data-id="${g.id}">Odstoupit ze sbírky</button>`;
+      } else if (s.full) state += '<div class="status ok">Vybráno, děkujeme</div>';
+      else buttons = `<button class="btn small" data-a="join" data-id="${g.id}">${s.count ? 'Přidat se' : 'Založit sbírku'}</button>`;
+    }
+    const link = /^https?:\/\//.test(g.link) ? `<a class="btn ghost small" href="${esc(g.link)}" target="_blank" rel="noopener noreferrer">Otevřít v obchodě</a>` : '';
+    const code = g.discountCode ? `<div class="code">Slevový kód <b>${esc(g.discountCode)}</b><button class="btn ghost small" data-copy="${esc(g.discountCode)}">Kopírovat</button></div>` : '';
+    return `<article class="card${taken ? ' taken' : ''}">
+      <div class="pic">${g.image ? `<img src="${esc(g.image)}" alt="" loading="lazy">` : GIFT_SVG}</div>
+      ${g.price != null ? `<span class="tag">${kc(g.price)}</span>` : ''}
+      <div class="body"><h3>${esc(g.title)}</h3>${g.description ? `<p class="desc">${esc(g.description)}</p>` : ''}
+      ${code}${state}<div class="actions">${buttons}${link}</div></div></article>`;
+  }
+
+  async function act(action, id, extra = {}) {
+    try {
+      await api(`/gifts/${id}/${action}`, { method: 'POST', json: { token: myToken, ...extra } });
+      toast({ reserve: 'Zarezervováno. Děkujeme!', unreserve: 'Rezervace zrušena.', join: 'Jste ve sbírce.', leave: 'Odstoupili jste ze sbírky.' }[action]);
+    } catch (e) {
+      if (e.status === 401) return showLogin();
+      toast(e.message);
+    }
+    load();
+  }
+
+  $('#loginForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    $('#loginErr').textContent = '';
+    try { await api('/login', { method: 'POST', json: { password: $('#pw').value } }); $('#pw').value = ''; load(); }
+    catch (e) { $('#loginErr').textContent = e.message; }
+  });
+  $('#logout').addEventListener('click', async () => { await api('/logout', { method: 'POST', json: {} }).catch(() => {}); lists = []; showLogin(); });
+  $('#tabs').addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-p]'); if (!b) return;
+    current = Number(b.dataset.p);
+    try { sessionStorage.setItem('darky-tab', current); } catch {}
+    render();
+  });
+  $('#main').addEventListener('click', async (ev) => {
+    const c = ev.target.closest('[data-copy]');
+    if (c) { try { await navigator.clipboard.writeText(c.dataset.copy); toast('Kód zkopírován.'); } catch { toast('Kód: ' + c.dataset.copy); } return; }
+    const b = ev.target.closest('[data-a]'); if (!b) return;
+    const id = Number(b.dataset.id), a = b.dataset.a;
+    if (a === 'join') {
+      joinGift = id;
+      const g = lists.flatMap((l) => l.gifts).find((x) => x.id === id);
+      $('#joinInfo').textContent = g.status.count ? `Na „${g.title}“ se už skládá ${g.status.count}. Po přidání uvidíte, kdo nákup koordinuje.` : `Zakládáte sbírku na „${g.title}“. Budete ji koordinovat a ostatní uvidí váš kontakt.`;
+      $('#joinErr').textContent = '';
+      try { $('#jName').value = localStorage.getItem('darky-name') || ''; $('#jContact').value = localStorage.getItem('darky-contact') || ''; } catch {}
+      $('#jAmount').value = '';
+      $('#joinDlg').showModal();
+      return;
+    }
+    if (a === 'unreserve' && !(await ask('Zrušit rezervaci?', 'Dárek bude znovu volný pro ostatní.', 'Zrušit rezervaci'))) return;
+    if (a === 'leave' && !(await ask('Odstoupit ze sbírky?', 'Váš příspěvek se ze sbírky odebere.', 'Odstoupit'))) return;
+    b.disabled = true;
+    act(a, id);
+  });
+  $('#joinCancel').addEventListener('click', () => $('#joinDlg').close());
+  $('#joinForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const extra = { name: $('#jName').value, contact: $('#jContact').value, amount: $('#jAmount').value };
+    try {
+      await api(`/gifts/${joinGift}/join`, { method: 'POST', json: { token: myToken, ...extra } });
+      try { localStorage.setItem('darky-name', extra.name); localStorage.setItem('darky-contact', extra.contact); } catch {}
+      $('#joinDlg').close(); toast('Jste ve sbírce.'); load();
+    } catch (e) { $('#joinErr').textContent = e.message; }
+  });
+
+  load();
+}
+</script>
+</body>
+</html>
